@@ -7,7 +7,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 
 from .config import JWT_ALGORITHM, JWT_EXPIRE_MINUTES, JWT_SECRET
-from .excel_handler import find_row
+from .database import find_row
 
 
 password_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..config import FINE_PER_DAY
-from ..excel_handler import append_row, find_row, find_rows, next_id, parse_date, read_rows, update_row
+from ..database import append_row, find_row, find_rows, next_id, parse_date, read_rows, transaction, update_row
 from ..security import get_current_account, require_librarian
 
 
@@ -36,70 +36,72 @@ def member_fines(mid: str, account: Dict = Depends(get_current_account)) -> list
 
 @router.post("/calculate")
 def calculate_fine(request: CalculateFineRequest, account: Dict = Depends(require_librarian)) -> Dict:
-    transaction = find_row("BorrowList", "TID", request.tid)
-    if not transaction:
-        raise HTTPException(status_code=404, detail="Borrowing transaction not found")
-    due_date = parse_date(transaction.get("DueDate"))
-    if not due_date:
-        raise HTTPException(status_code=409, detail="Transaction has not been approved")
+    with transaction():
+        borrowing = find_row("BorrowList", "TID", request.tid)
+        if not borrowing:
+            raise HTTPException(status_code=404, detail="Borrowing transaction not found")
+        due_date = parse_date(borrowing.get("DueDate"))
+        if not due_date:
+            raise HTTPException(status_code=409, detail="Transaction has not been approved")
 
-    return_date = parse_date(transaction.get("RDate"))
-    if return_date:
-        reference_date = return_date
-    elif transaction.get("Status") == "Approved":
-        from datetime import date
-        reference_date = date.today()
-    else:
-        reference_date = None
-    if reference_date is None:
-        raise HTTPException(status_code=409, detail="Fine cannot be calculated for this transaction")
+        return_date = parse_date(borrowing.get("RDate"))
+        if return_date:
+            reference_date = return_date
+        elif borrowing.get("Status") == "Approved":
+            from datetime import date
+            reference_date = date.today()
+        else:
+            reference_date = None
+        if reference_date is None:
+            raise HTTPException(status_code=409, detail="Fine cannot be calculated for this transaction")
 
-    days_late = max(0, (reference_date - due_date).days)
-    fine_due = days_late * FINE_PER_DAY
-    existing = find_rows("LateList", "TID", request.tid)
-    if existing:
-        fine = existing[0]
-        if fine["PaymentStatus"] == "Paid":
-            return fine
-        paid = float(fine["AmountPaid"])
-        update_row("LateList", "LID", fine["LID"], {
+        days_late = max(0, (reference_date - due_date).days)
+        fine_due = days_late * FINE_PER_DAY
+        existing = find_rows("LateList", "TID", request.tid)
+        if existing:
+            fine = existing[0]
+            if fine["PaymentStatus"] == "Paid":
+                return fine
+            paid = float(fine["AmountPaid"])
+            update_row("LateList", "LID", fine["LID"], {
+                "DaysLate": days_late,
+                "FineDue": fine_due,
+                "PaymentStatus": "Paid" if paid >= fine_due else ("Partial" if paid > 0 else "Unpaid"),
+            })
+            return find_row("LateList", "LID", fine["LID"]) or {}
+
+        if days_late == 0:
+            return {"TID": request.tid, "DaysLate": 0, "FineDue": 0, "AmountPaid": 0, "PaymentStatus": "Paid"}
+        lid = next_id("LateList", "LID", "L")
+        append_row("LateList", {
+            "LID": lid,
+            "TID": request.tid,
             "DaysLate": days_late,
             "FineDue": fine_due,
-            "PaymentStatus": "Paid" if paid >= fine_due else ("Partial" if paid > 0 else "Unpaid"),
+            "AmountPaid": 0,
+            "PaymentStatus": "Unpaid",
         })
-        return find_row("LateList", "LID", fine["LID"]) or {}
-
-    if days_late == 0:
-        return {"TID": request.tid, "DaysLate": 0, "FineDue": 0, "AmountPaid": 0, "PaymentStatus": "Paid"}
-    lid = next_id("LateList", "LID", "L")
-    append_row("LateList", {
-        "LID": lid,
-        "TID": request.tid,
-        "DaysLate": days_late,
-        "FineDue": fine_due,
-        "AmountPaid": 0,
-        "PaymentStatus": "Unpaid",
-    })
-    return find_row("LateList", "LID", lid) or {}
+        return find_row("LateList", "LID", lid) or {}
 
 
 @router.patch("/{lid}/pay")
 def pay_fine(lid: str, request: PaymentRequest, account: Dict = Depends(require_librarian)) -> Dict:
-    fine = find_row("LateList", "LID", lid)
-    if not fine:
-        raise HTTPException(status_code=404, detail="Fine not found")
-    amount_paid = float(fine["AmountPaid"])
-    fine_due = float(fine["FineDue"])
-    remaining = fine_due - amount_paid
-    if remaining <= 0:
-        raise HTTPException(status_code=409, detail="Fine is already paid")
-    if request.amount > remaining:
-        raise HTTPException(status_code=422, detail="Payment exceeds the remaining fine")
+    with transaction():
+        fine = find_row("LateList", "LID", lid)
+        if not fine:
+            raise HTTPException(status_code=404, detail="Fine not found")
+        amount_paid = float(fine["AmountPaid"])
+        fine_due = float(fine["FineDue"])
+        remaining = fine_due - amount_paid
+        if remaining <= 0:
+            raise HTTPException(status_code=409, detail="Fine is already paid")
+        if request.amount > remaining:
+            raise HTTPException(status_code=422, detail="Payment exceeds the remaining fine")
 
-    new_paid = amount_paid + request.amount
-    payment_status = "Paid" if new_paid >= fine_due else "Partial"
-    update_row("LateList", "LID", lid, {
-        "AmountPaid": new_paid,
-        "PaymentStatus": payment_status,
-    })
-    return find_row("LateList", "LID", lid) or {}
+        new_paid = amount_paid + request.amount
+        payment_status = "Paid" if new_paid >= fine_due else "Partial"
+        update_row("LateList", "LID", lid, {
+            "AmountPaid": new_paid,
+            "PaymentStatus": payment_status,
+        })
+        return find_row("LateList", "LID", lid) or {}

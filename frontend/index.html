@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#174ea6">
+    <title>Library Management System</title>
+    <link rel="stylesheet" href="/ui/styles.css">
+    <script src="/ui/app.js" defer></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="modal" class="modal">
+      <form id="modal-form" method="dialog">
+        <div class="modal-heading">
+          <h2 id="modal-title"></h2>
+          <button class="icon-button" type="button" data-close-modal aria-label="Close dialog">×</button>
+        </div>
+        <div id="modal-content" class="modal-content"></div>
+        <div class="modal-actions">
+          <button class="button button-secondary" type="button" data-close-modal>Cancel</button>
+          <button class="button button-primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

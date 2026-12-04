@@ -1,71 +1,74 @@
 # Library Management System --- Architecture Design
 
-**Frontend:** JavaFX\
+**Frontend:** HTML, CSS and JavaScript served by FastAPI\
 **Backend:** Python FastAPI\
-**Storage:** One Excel workbook (`library_data.xlsx`) with multiple
-worksheets\
+**Storage:** SQLite database with an Excel import/export workbook\
 **Audience:** High-school-level educational project
 
 ## 1. Architecture Overview
 
 The application uses a simple three-layer architecture:
 
-1.  **Presentation layer --- JavaFX:** displays screens, collects user
+1.  **Presentation layer --- browser UI:** displays screens, collects user
     input and shows API responses.
 2.  **Application layer --- FastAPI:** validates requests, checks
     permissions, applies library rules and coordinates data operations.
-3.  **Data layer --- Excel:** stores books, members, accounts, borrowing
-    transactions, registration requests and fines.
+3.  **Data layer --- SQLite:** stores books, members, accounts, borrowing
+    transactions, registration requests and fines with constraints and
+    transactional writes. Excel is used only for import and export.
 
 ``` mermaid
 flowchart TB
-    L[Librarian] --> UI[JavaFX Desktop Application]
+    L[Librarian] --> UI[Browser Application]
     M[Member] --> UI
     UI <-->|HTTP REST APIs / JSON| API[Python FastAPI]
     API --> AUTH[Authentication and Role Checks]
     API --> SVC[Library Business Services]
     AUTH --> SVC
-    SVC --> EX[Excel Data Access Layer]
-    EX <--> XLS[(library_data.xlsx)]
-    XLS --- B[Books sheet]
-    XLS --- MB[Members sheet]
-    XLS --- TR[BorrowList sheet]
-    XLS --- FI[LateList sheet]
-    XLS --- AC[Accounts sheet]
-    XLS --- RR[RegistrationRequests sheet]
+    SVC --> DB[SQLite Data Access Layer]
+    DB <--> SQL[(library_data.sqlite3)]
+    XLS[(library_data.xlsx)] -. initial import / export .-> DB
+    SQL --- B[Books table]
+    SQL --- MB[Members table]
+    SQL --- TR[BorrowList table]
+    SQL --- FI[LateList table]
+    SQL --- AC[Accounts table]
+    SQL --- RR[RegistrationRequests table]
 ```
 
 ### Main communication sequence
 
-1.  A user performs an action in JavaFX.
-2.  JavaFX sends an HTTP request to a FastAPI endpoint.
+1.  A user performs an action in the browser UI.
+2.  The browser UI sends an HTTP request to a FastAPI endpoint.
 3.  FastAPI authenticates the user and checks their role.
 4.  The relevant service applies business rules.
-5.  The Excel data-access module reads or updates the workbook.
+5.  The SQLite data-access module reads or updates the database in a
+    transaction.
 6.  FastAPI returns a JSON response.
-7.  JavaFX updates the screen.
+7.  The browser updates the screen.
 
-**Important:** JavaFX must not read or write the workbook directly. All
-workbook operations go through FastAPI.
+**Important:** The browser UI must not read or write the database or
+workbook directly. Live application operations go through FastAPI.
 
 ## 2. Suggested Technology Stack
 
   Area               Technology             Purpose
   ------------------ ---------------------- -------------------------------
-  Desktop UI         JavaFX                 Screens and user interactions
-  UI layout          FXML and CSS           Screen structure and styling
+  Browser UI         HTML, CSS, JavaScript  Screens and user interactions
   Backend            Python                 Application logic
   API framework      FastAPI                REST endpoints
   Data validation    Pydantic               Validate request data
-  Excel access       openpyxl               Read and write `.xlsx` files
+  Data storage       SQLite                 Relational constraints and ACID transactions
+  Excel import/export openpyxl              Read and write `.xlsx` files
   API testing        Swagger UI / Postman   Test backend endpoints
-  Java HTTP client   Java `HttpClient`      Call FastAPI from Java
   Version control    Git and GitHub         Track source-code changes
 
-## 3. Excel Workbook Design
+## 3. Relational Data Model and Excel Workbook Layout
 
-Create one workbook named `library_data.xlsx`. Each worksheet acts like
-a table. The first row of each sheet contains column names.
+The SQLite database is the live source of truth. The `library_data.xlsx`
+workbook mirrors its six tables; the first row of each worksheet contains
+column names. The workbook is imported once when the database is empty
+and can be refreshed from SQLite with the export command.
 
 ### 3.1 Books
 
@@ -327,7 +330,7 @@ All endpoints use JSON for request and response bodies.
   PATCH    `/fines/{lid}/pay`      Record a payment (Librarian)
 
 Every endpoint must check that the logged-in user has permission to
-perform the requested action. Hiding a button in JavaFX is not
+perform the requested action. Hiding a button in the browser is not
 sufficient security.
 
 ## 7. Important Workflows
@@ -397,31 +400,18 @@ and the daily fine is ₹5, then the member is four days late and owes
 
 ## 8. Frontend Structure
 
-Suggested JavaFX project structure:
+The browser frontend is served from `frontend/` by FastAPI at `/ui/`.
+It uses the same origin as the API, so no separate frontend server or
+CORS configuration is needed.
 
 ``` text
 frontend/
-├── src/
-│   ├── controllers/
-│   │   ├── LoginController.java
-│   │   ├── LibrarianController.java
-│   │   ├── MemberController.java
-│   │   ├── BookController.java
-│   │   └── BorrowController.java
-│   ├── services/
-│   │   └── ApiService.java
-│   ├── models/
-│   │   ├── Book.java
-│   │   ├── Member.java
-│   │   └── Transaction.java
-│   └── views/
-│       ├── login.fxml
-│       ├── librarian.fxml
-│       └── member.fxml
-└── pom.xml
+├── index.html
+├── styles.css
+└── app.js
 ```
 
-JavaFX screens should include:
+The screens include:
 
 -   Login screen.
 -   Member registration screen.
@@ -434,9 +424,8 @@ JavaFX screens should include:
 -   Current loans and return screen.
 -   Fine and payment screen.
 
-`ApiService.java` should centralize HTTP communication with FastAPI.
-Controllers should call this service instead of repeating HTTP request
-code.
+The JavaScript frontend centralizes API calls, attaches the current bearer
+token, and renders navigation based on the authenticated user's role.
 
 ## 9. Error Handling and Data Validation
 
@@ -489,18 +478,21 @@ During development:
 
 1.  Start the FastAPI server on the local machine.
 2.  Confirm that the API documentation opens at `/docs`.
-3.  Run the JavaFX application.
+3.  Open `http://127.0.0.1:8000/ui/` in a browser.
 4.  Configure the Java API client to use the local FastAPI base URL.
 5.  Keep the workbook in the backend data directory.
 6.  Test the application with sample librarian and member accounts.
 
-## 13. Known Limitations
+## 13. Transactions and Limitations
 
--   Excel does not provide database transactions, indexing or safe
-    multi-user writes.
--   A file lock reduces write conflicts but does not make Excel
-    equivalent to a database.
--   The project is intended for learning and demonstration.
--   If the application grows, replace the Excel data layer with SQLite
-    or PostgreSQL while keeping most API and frontend responsibilities
-    similar.
+-   SQLite uses foreign keys, uniqueness and check constraints for
+    relational integrity. Multi-row workflows use `BEGIN IMMEDIATE` and
+    commit or roll back as a unit.
+-   SQLite uses WAL journaling and full synchronous writes for durable
+    commits. It supports concurrent readers and serializes writers.
+-   Excel does not provide ACID transactions and is therefore only an
+    import/export format; editing it directly does not update the live
+    application database.
+-   The project is intended for learning and demonstration. For a
+    multi-host production deployment, use a managed database such as
+    PostgreSQL.

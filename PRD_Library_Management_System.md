@@ -1,14 +1,14 @@
 # Library Management System --- Product Requirements Document (PRD)
 
 **Project type:** Educational / high-school-level software project\
-**Frontend:** JavaFX (assuming "JavaUX" means JavaFX)\
+**Frontend:** Browser UI (HTML, CSS and JavaScript)\
 **Backend:** Python with FastAPI\
 **Data storage:** One Excel workbook with separate worksheets\
 **User roles:** Librarian and Member
 
 ## 1. Project Overview
 
-The Library Management System (LMS) is a desktop application for
+The Library Management System (LMS) is a browser application for
 managing a small library. It supports two types of users:
 
 -   **Librarian:** manages members, books, borrowing requests, returns
@@ -16,13 +16,13 @@ managing a small library. It supports two types of users:
 -   **Member:** registers for membership, searches for books, requests
     borrowing, returns books and checks outstanding late fees.
 
-The JavaFX frontend communicates with the Python FastAPI backend through
-HTTP REST APIs. The backend reads and writes data in an Excel workbook.
-The frontend must not access the Excel workbook directly.
+The browser frontend communicates with the Python FastAPI backend through
+HTTP REST APIs. SQLite is the live data store; Excel is used only for
+import and export. The frontend must not access either data store directly.
 
 ## 2. Project Goals
 
-1.  Build a simple, usable desktop application.
+1.  Build a simple, usable browser application.
 2.  Learn frontend-to-backend communication using REST APIs.
 3.  Practise CRUD operations (Create, Read, Update and Delete).
 4.  Understand tables, primary keys and foreign keys.
@@ -204,8 +204,7 @@ The first version is considered complete when:
 
 ## 11. Assumptions and Limitations
 
--   "JavaUX" is interpreted as JavaFX. Confirm this before
-    implementation if a different frontend technology was intended.
+-   The browser frontend is served by FastAPI from `/ui/`.
 -   Excel is being used as a learning substitute for a database.
 -   The first version is intended for a small demonstration, not a
     production library.

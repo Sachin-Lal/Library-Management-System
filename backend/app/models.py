@@ -71,10 +71,12 @@ class BookCreate(BaseModel):
 
 
 class BookUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1)
-    author: Optional[str] = Field(default=None, min_length=1)
-    publisher: Optional[str] = Field(default=None, min_length=1)
-    total_copies: Optional[int] = Field(default=None, gt=0)
+    name: Optional[str] = Field(default=None, min_length=1, alias="Name")
+    author: Optional[str] = Field(default=None, min_length=1, alias="Author")
+    publisher: Optional[str] = Field(default=None, min_length=1, alias="Publisher")
+    total_copies: Optional[int] = Field(default=None, gt=0, alias="TotalCopies")
+
+    model_config = {"populate_by_name": True}
 
 
 class BorrowRequestCreate(BaseModel):

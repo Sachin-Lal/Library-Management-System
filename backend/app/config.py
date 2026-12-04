@@ -3,6 +3,7 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 WORKBOOK_PATH = DATA_DIR / "library_data.xlsx"
+DATABASE_PATH = DATA_DIR / "library_data.sqlite3"
 BACKUP_DIR = DATA_DIR / "backups"
 JWT_SECRET = "library-management-development-secret-change-in-production"
 JWT_ALGORITHM = "HS256"
